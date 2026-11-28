@@ -1,6 +1,6 @@
 [project]
 name = "autonomous-quant-researcher"
-version = "0.1.0"
+version = "0.2.0"
 description = "An autonomous quant-research loop: an LLM proposes bounded hypotheses, trusted code evaluates them on immutable chronological data, and a hash-chained ledger records every trial."
 readme = "README.md"
 license = "MIT"

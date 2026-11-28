@@ -101,6 +101,8 @@ flowchart LR
 | [`research/validators/`](research/validators/) | Fixed evaluators. Candidates cannot modify them. |
 | [`research/backtest/`](research/backtest/) | Chronological options mechanics: sessions, structures, settlement payoff, modeled pricing, and data-quality guards. |
 | [`research/providers/`](research/providers/) | Read-only data boundaries: optional market-data adapters, a deterministic snapshot writer, a generic licensed-provider interface, and a free public CSV example. |
+| [`research/v4/`](research/v4/) | Schema v4: daily and event-time hypotheses (level, change, zscore, cross-sectional rank and event-field observations) holding a long or short position for fixed sessions; a generic point-in-time panel behind a `PITSource` interface; a deterministic synthetic source; an evaluator with next-session entry, two-sided costs and a look-ahead check on every run. |
+| [`research/mcp_server.py`](research/mcp_server.py) | A dependency-free MCP server (stdio) exposing hypothesis validation, synthetic evaluation and evidence-ledger audit, lineage and reads. |
 | [`research/evidence/`](research/evidence/) | Evidence records: numbered, hash-chained sources, observations, computations and claims. Computations name a registered pure operation and are recomputed on audit; claims cite records by `prev:e3.values.close` reference and are refused if they cite evidence not yet public at their `as_of` time. |
 | [`research/prereg/`](research/prereg/) | Pre-registered campaigns: a hash-chained ledger that binds a specification and its evaluation code before data exists, typed data requirements that refuse until met, and pure gates. |
 | [`research/experiments/`](research/experiments/) | Data preparation scripts that produce hashed, gitignored snapshots. |
@@ -194,6 +196,33 @@ uv run python -m research.cli run \
 uv run python -m research.cli status --mission ... --policy ...   # durable loop state
 uv run python -m research.cli pause  --mission ... --policy ...   # stops before the next attempt
 ```
+
+**Daily and event-time hypotheses (schema v4).** v3 is one intraday entry
+minute and one options structure. v4 decides once per session or on the first
+session after an event is published, and holds a plain long or short position:
+
+```python
+from research.v4 import PITPanel, SyntheticSource, evaluate
+
+doc = {"schema_version": 4,
+       "clock": {"kind": "event", "event": "earnings"},
+       "signal": {"op": "gt", "observation": {"obs": "event", "field": "surprise"}, "value": 1.0},
+       "position": {"side": "long", "holding_sessions": 3}}
+panel = PITPanel.from_source(SyntheticSource(seed=11))   # nothing planted: expect nothing
+print(evaluate(doc, panel).summary)
+```
+
+Every value in the panel carries the period it covers and when it was published;
+a restatement is a new publication, and a read at time *t* sees only what was
+public by *t*. The evaluator enters at the next session's close, and on every
+run re-evaluates a sample of decisions on the panel truncated at the decision
+time: if a signal changes once the future is removed, the run fails. Real data
+comes in through a `PITSource` adapter you write; none is bundled.
+
+**MCP.** `uv run python -m research.mcp_server` serves the same checks to an
+agent over stdio (`validate_hypothesis`, `evaluate_synthetic`, `evidence_audit`,
+`evidence_lineage`, `evidence_read`). Ledger paths resolve inside
+`AQR_MCP_ROOT` (default `./.research`).
 
 **Evidence records.** Research steps write what they rely on to an evidence
 ledger, and a finding cites those records instead of restating numbers:
