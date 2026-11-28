@@ -33,6 +33,10 @@ def build_parser() -> argparse.ArgumentParser:
         "llm",
         help="Show which proposer runtime (local GPU or remote LLM) will be used, and why.",
     )
+    evidence = subparsers.add_parser(
+        "evidence", help="Audit an evidence ledger, or list what one record depends on.")
+    evidence.add_argument("ledger", type=Path)
+    evidence.add_argument("--lineage", metavar="ID", help="Record id, e.g. e12.")
 
     for action, help_text in (
         ("run", "Run until the policy accepts a candidate or exhausts its budget."),
@@ -53,6 +57,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.action == "gpu":
         _print_json(gpu_diagnostic())
         return 0
+    if args.action == "evidence":
+        return _evidence(args.ledger, args.lineage)
     if args.action == "llm":
         # Answerable BEFORE a mission spends its budget. The first run on this
         # box burned 50 attempts against an endpoint nobody had confirmed.
@@ -99,6 +105,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         _print_json({"error": str(exc), "status": "failed"})
         return 2
 
+    _print_json(result)
+    return 0
+
+
+def _evidence(path: Path, record_id: str | None) -> int:
+    from .evidence import EvidenceError, EvidenceStore, audit, lineage
+
+    store = EvidenceStore(path)
+    try:
+        if not path.exists():
+            raise EvidenceError(f"no evidence ledger at {path}")
+        report = audit(store)
+        result: dict[str, object] = {"status": "verified", **report.__dict__}
+        if record_id:
+            result["lineage"] = [
+                {"id": r.id, "kind": r.kind, "inputs": list(r.inputs), "knowable_at": r.knowable_at}
+                for r in lineage(store, record_id)
+            ]
+    except EvidenceError as exc:
+        _print_json({"error": str(exc), "status": "failed"})
+        return 2
     _print_json(result)
     return 0
 

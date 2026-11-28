@@ -101,6 +101,7 @@ flowchart LR
 | [`research/validators/`](research/validators/) | Fixed evaluators. Candidates cannot modify them. |
 | [`research/backtest/`](research/backtest/) | Chronological options mechanics: sessions, structures, settlement payoff, modeled pricing, and data-quality guards. |
 | [`research/providers/`](research/providers/) | Read-only data boundaries: optional market-data adapters, a deterministic snapshot writer, a generic licensed-provider interface, and a free public CSV example. |
+| [`research/evidence/`](research/evidence/) | Evidence records: numbered, hash-chained sources, observations, computations and claims. Computations name a registered pure operation and are recomputed on audit; claims cite records by `prev:e3.values.close` reference and are refused if they cite evidence not yet public at their `as_of` time. |
 | [`research/prereg/`](research/prereg/) | Pre-registered campaigns: a hash-chained ledger that binds a specification and its evaluation code before data exists, typed data requirements that refuse until met, and pure gates. |
 | [`research/experiments/`](research/experiments/) | Data preparation scripts that produce hashed, gitignored snapshots. |
 | [`research/missions/`](research/missions/) | Two reference missions: an options-interface example and a public-data pre-registration example. |
@@ -193,6 +194,33 @@ uv run python -m research.cli run \
 uv run python -m research.cli status --mission ... --policy ...   # durable loop state
 uv run python -m research.cli pause  --mission ... --policy ...   # stops before the next attempt
 ```
+
+**Evidence records.** Research steps write what they rely on to an evidence
+ledger, and a finding cites those records instead of restating numbers:
+
+```python
+from research.evidence import EvidenceStore
+
+store = EvidenceStore(Path(".research/evidence.jsonl"))
+src = store.source("closes.csv", content_sha256=digest)                       # e1
+store.observe(f"prev:{src.id}", {"close": 100.0}, published_at="2024-01-02T21:00:00+00:00")  # e2
+store.observe(f"prev:{src.id}", {"close": 102.0}, published_at="2024-01-03T21:00:00+00:00")  # e3
+store.compute("pct_change", {"start": "prev:e2.values.close", "end": "prev:e3.values.close"}, 0.02)  # e4
+store.claim("Up {move} on the day.", {"move": "prev:e4.result"},
+            as_of="2024-01-03T21:00:00+00:00", stated={"move": 0.02})          # e5
+```
+
+A computation is accepted only if the named operation reproduces its result; a
+claim is refused if a stated figure disagrees with its reference or if it cites
+anything published after its `as_of` time. Before publishing, audit the file:
+
+```bash
+uv run python -m research.cli evidence .research/evidence.jsonl --lineage e5
+```
+
+The audit replays the hash chain and recomputes every computation, so a value
+edited and the chain re-sealed still fails. It exits non-zero on the first
+problem.
 
 State lives under `.research/runs/<mission>/` as an append-only `runs.jsonl`
 plus content-addressed candidates. Every terminal stop writes a
