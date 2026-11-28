@@ -23,7 +23,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-SERVER = {"name": "autonomous-quant-researcher", "version": "0.2.0"}
+SERVER = {"name": "autonomous-quant-researcher", "version": "0.3.0"}
 PROTOCOL = "2025-06-18"
 MAX_INSTRUMENTS = 50
 MAX_SESSIONS = 5040
